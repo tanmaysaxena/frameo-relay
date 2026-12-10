@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `book_extract.py`: numbered headings (`Chapter 1`, `Chapter 2`) are no longer removed as running headers when they sit on a third of the pages or more (short books, or books with many short chapters), which left the whole book as one chapter. The line that first names a chapter is kept; later repeats of it are still removed. Regression tests added.
+
 ## 0.8.0 (2026-11-20): licence change, free for individuals, paid for organisations
 
 - From 0.8.0 the project is source-available: `LICENSE` is the PolyForm Noncommercial License 1.0.0 (unmodified); `COMMERCIAL-LICENSE.md` adds a permission for individuals (a solopreneur or freelancer working alone may use it commercially for free) and sets a **perpetual commercial licence for organisations**, bought by opening an issue titled `Commercial licence`. Manifests now say `SEE LICENSE IN LICENSE AND COMMERCIAL-LICENSE.md`.

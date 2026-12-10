@@ -157,6 +157,54 @@ def test_no_headings_warns_and_can_split_by_words(tmp_path):
     assert len(bd2["chapters"]) >= 3
 
 
+def _extract_pages(tmp_path, pages):
+    path = tmp_path / "short.txt"
+    path.write_text("\f".join(pages), encoding="utf-8")
+    out = str(tmp_path / "short")
+    with redirect_stdout(io.StringIO()):
+        assert bx.main(["extract", "--text", str(path), "--out", out]) == 0
+    with open(os.path.join(out, "breakdown.json"), encoding="utf-8") as fh:
+        chapters = json.load(fh)["chapters"]
+    return chapters, [open(os.path.join(out, c["file"]), encoding="utf-8").read() for c in chapters]
+
+
+def test_numbered_headings_in_a_short_book_are_not_taken_for_running_headers(tmp_path):
+    rnd = random.Random(5)
+    titles = ["The Harbour", "The Letter", "The Bridge"]
+    chapters, _ = _extract_pages(tmp_path, ["Chapter %d\n%s\n\n%s" % (i, t, _para(rnd, 150)) for i, t in enumerate(titles, 1)])
+    assert [c["title"] for c in chapters] == titles
+    assert [c["number"] for c in chapters] == [1, 2, 3]
+
+
+def test_a_chapter_number_used_as_a_running_header_is_kept_only_where_the_chapter_opens(tmp_path):
+    rnd = random.Random(6)
+    pages = []
+    for num in (1, 2, 3):
+        pages.append("Chapter %d\nPart %s\n\n%s" % (num, "abc"[num - 1], _para(rnd, 150)))
+        pages += ["Chapter %d\n\n%s" % (num, _para(rnd, 150)) for _ in range(2)]
+    chapters, texts = _extract_pages(tmp_path, pages)
+    assert [c["number"] for c in chapters] == [1, 2, 3]
+    assert not any("Chapter " in text for text in texts)
+
+
+def test_a_digit_running_header_under_a_spelled_out_heading_does_not_split_the_chapter(tmp_path):
+    rnd = random.Random(7)
+    pages = []
+    for num, word in enumerate(["One", "Two", "Three"], 1):
+        pages.append("Chapter %s\nThe Tide\n\n%s" % (word, _para(rnd, 150)))
+        pages += ["Chapter %d\n\n%s" % (num, _para(rnd, 150)) for _ in range(2)]
+    chapters, _ = _extract_pages(tmp_path, pages)
+    assert [c["number"] for c in chapters] == [1, 2, 3]
+
+
+def test_a_short_contents_page_does_not_hide_the_headings_that_follow(tmp_path):
+    rnd = random.Random(8)
+    pages = ["Contents\nChapter 1\nChapter 2\nChapter 3\nChapter 4"]
+    pages += ["Chapter %d\nThe Tide\n\n%s" % (num, _para(rnd, 150)) for num in (1, 2, 3, 4)]
+    chapters, _ = _extract_pages(tmp_path, pages)
+    assert [c["number"] for c in chapters] == [1, 2, 3, 4]
+
+
 def test_heading_regex_override(tmp_path):
     _o, bd, _t = extract(tmp_path, with_headings=True, heading_regex=r"^Chapter \d+: (.*)$")
     assert len(bd["chapters"]) == 5

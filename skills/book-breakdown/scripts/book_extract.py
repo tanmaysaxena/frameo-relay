@@ -124,6 +124,34 @@ def has_text_layer(pages: list[str]) -> bool:
     return chars / max(1, len(pages)) >= 120
 
 
+def _heading_key(line: str):
+    """Which chapter a heading-shaped line names ("Chapter 3" and "CHAPTER THREE" are the same one), or None."""
+    if len(line.split()) > 12:
+        return None
+    m = CHAPTER_RE.match(line)
+    if m:
+        number = _num_to_int(m.group(1))
+        return ("chapter", number if number is not None else m.group(1).lower())
+    m = SPECIAL_RE.match(line)
+    if m and len(line.split()) <= 6:
+        return (m.group(1).lower(),)
+    return None
+
+
+def _chapter_openings(pages: list[str]) -> dict:
+    """(page index -> line index) of the heading on each page where a chapter is first named at the top."""
+    seen, openings = set(), {}
+    for pi, page in enumerate(pages):
+        lines = page.split("\n")
+        top = [i for i, ln in enumerate(lines) if ln.strip()][:3]
+        found = [(i, key) for i in top if (key := _heading_key(lines[i]))]
+        # a contents page names several chapters, and opens none of them
+        if len({key for _i, key in found}) == 1 and found[0][1] not in seen:
+            seen.add(found[0][1])
+            openings[pi] = found[0][0]
+    return openings
+
+
 def clean_pages(pages: list[str]) -> list[str]:
     """Drop page numbers and running headers or footers (a line repeated on at least a third of the pages)."""
     def norm(line: str) -> str:
@@ -139,14 +167,18 @@ def clean_pages(pages: list[str]) -> list[str]:
             counts[k] = counts.get(k, 0) + 1
     limit = max(3, len(pages) // 3)
     repeated = {k for k, v in counts.items() if v >= limit and len(k) < 90}
+    # "Chapter 1" and "Chapter 2" differ only in their number, so they count as one repeated line. The line that opens
+    # a chapter is a heading, never a running header; later repeats of it still are.
+    openings = _chapter_openings(pages)
     out = []
-    for p in pages:
+    for pi, p in enumerate(pages):
         keep = []
         lines = p.split("\n")
         nonempty = [i for i, ln in enumerate(lines) if ln.strip()]
         edge = set(nonempty[:3] + nonempty[-3:])
         for i, ln in enumerate(lines):
-            if i in edge and (norm(ln) in repeated or re.fullmatch(r"\s*(?:page\s+)?\d{1,4}\s*", ln, re.I)):
+            if i in edge and i != openings.get(pi) and (
+                    norm(ln) in repeated or re.fullmatch(r"\s*(?:page\s+)?\d{1,4}\s*", ln, re.I)):
                 continue
             keep.append(ln.rstrip())
         out.append("\n".join(keep))
